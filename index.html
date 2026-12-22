@@ -1435,12 +1435,13 @@
        na Vercel, todos que abrirem o link verão as vagas em tempo real!
        ========================================================================= */
     const FIREBASE_CONFIG = {
-      apiKey: "COLE_AQUI",
-      authDomain: "SEU-PROJETO.firebaseapp.com",
-      projectId: "SEU-PROJETO",
-      storageBucket: "SEU-PROJETO.appspot.com",
-      messagingSenderId: "000000000000",
-      appId: "1:000000000000:web:000000000000"
+      apiKey: "AIzaSyBOiKOp2c7XBlVsO3fwAX4NXJcDm45G8do",
+      authDomain: "app-camarote-rn.firebaseapp.com",
+      projectId: "app-camarote-rn",
+      storageBucket: "app-camarote-rn.firebasestorage.app",
+      messagingSenderId: "870986232729",
+      appId: "1:870986232729:web:a5c3f6b4e09e7b6b0e9908",
+      measurementId: "G-QSQQF8JPY0"
     };
 
     // E-mail da sua conta Google / Firebase Auth que será o ÚNICO administrador
@@ -1593,10 +1594,30 @@
         const app = appMod.initializeApp(FIREBASE_CONFIG);
         const auth = authMod.getAuth(app);
         const db = fsMod.getFirestore(app);
-        fb = { auth, db, authMod, fsMod };
+        fb = { app, auth, db, authMod, fsMod, analytics: null };
+
+        // Firebase Analytics (carregado separadamente para não bloquear Auth/Firestore caso bloqueado por adblocker)
+        if (FIREBASE_CONFIG.measurementId) {
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js")
+            .then(async (analyticsMod) => {
+              if (await analyticsMod.isSupported()) {
+                fb.analytics = analyticsMod.getAnalytics(app);
+              }
+            })
+            .catch((err) => {
+              console.warn("Firebase Analytics indisponível:", err);
+            });
+        }
 
         pill.className = "status-pill live";
         txt.textContent = "Ao vivo";
+
+        const handleSnapshotError = (err) => {
+          console.error("Erro no listener do Firestore:", err);
+          pill.className = "status-pill demo";
+          txt.textContent = "Erro Firestore";
+          toast("Sem acesso ao Firestore. Verifique se o banco foi criado e as regras estão publicadas.", "warn");
+        };
 
         // Listeners públicos (qualquer visitante lê apenas status/vagas sem PII!)
         fsMod.onSnapshot(fsMod.doc(db, "camarote_public", "config"), (snap) => {
@@ -1604,7 +1625,7 @@
             config = { ...DEFAULT_CONFIG, ...snap.data() };
           }
           renderAll();
-        });
+        }, handleSnapshotError);
 
         fsMod.onSnapshot(fsMod.doc(db, "camarote_public", "vagas"), (snap) => {
           if (snap.exists()) {
@@ -1617,7 +1638,7 @@
           }
           pruneUnavailableSelected();
           renderAll();
-        });
+        }, handleSnapshotError);
 
         let unsubAdminItems = null;
         authMod.onAuthStateChanged(auth, async (user) => {
